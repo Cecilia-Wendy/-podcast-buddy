@@ -1,0 +1,29 @@
+# 环境变量（含 API 密钥，绝对不提交）
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.Python
+venv/
+env/
+.venv/
+
+# 运行时数据（用户私有）
+sessions/
+conversations/
+reflections/
+
+# 用户生成文件
+听后感-*.md
+*.txt
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# 编辑器
+.vscode/
+.idea/
+*.swp

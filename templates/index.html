@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>播客思考伙伴</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+
+:root {
+  --primary: #5046e5;
+  --primary-light: #eef2ff;
+  --primary-border: #c7d2fe;
+  --green: #059669;
+  --red: #dc2626;
+  --bg: #f0f2f5;
+  --surface: #ffffff;
+  --border: #e5e7eb;
+  --text: #111827;
+  --text-2: #6b7280;
+  --text-3: #9ca3af;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.06);
+  --shadow: 0 1px 4px rgba(0,0,0,.1);
+  --radius: 10px;
+  --radius-sm: 6px;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+header {
+  height: 48px;
+  background: var(--primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 12px;
+  flex-shrink: 0;
+  z-index: 100;
+}
+.header-logo { font-size: 1rem; font-weight: 700; letter-spacing: .3px; display: flex; align-items: center; gap: 6px; }
+.header-spacer { flex: 1; }
+.header-status {
+  font-size: .78rem;
+  opacity: .8;
+  background: rgba(255,255,255,.15);
+  padding: 3px 10px;
+  border-radius: 20px;
+}
+.header-btn {
+  background: rgba(255,255,255,.18);
+  border: none;
+  color: #fff;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: .78rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: background .15s;
+}
+.header-btn:hover { background: rgba(255,255,255,.28); }
+
+/* ── Layout ── */
+.app-layout {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ── Left panel ── */
+.panel-left {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+.panel-header {
+  padding: 10px 14px;
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  border-bottom: 1px solid var(--border);
+  background: #fafafa;
+  flex-shrink: 0;
+}
+
+/* Left tabs */
+.left-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.ltab {
+  flex: 1;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  padding: 8px 4px;
+  font-size: .8rem;
+  cursor: pointer;
+  transition: color .15s;
+}
+.ltab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+.left-body { flex: 1; overflow-y: auto; }
+
+/* Preprocess result */
+.preprocess-box { padding: 12px 14px; }
+.preprocess-box .empty-hint {
+  color: var(--text-3);
+  font-size: .82rem;
+  text-align: center;
+  padding: 24px 0;
+  line-height: 1.7;
+}
+.preprocess-md { font-size: .82rem; line-height: 1.65; color: var(--text); }
+.preprocess-md h2 {
+  font-size: .72rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  margin: 14px 0 6px;
+}
+.preprocess-md h2:first-child { margin-top: 0; }
+.preprocess-md ol, .preprocess-md ul { padding-left: 16px; }
+.preprocess-md li { margin-bottom: 4px; }
+.preprocess-md p { margin: 4px 0; }
+.preprocess-md strong { color: var(--text); }
+
+/* Extend / search tab */
+.extend-box { padding: 12px 14px; }
+.kw-section { margin-bottom: 12px; }
+.kw-title { font-size: .72rem; color: var(--text-2); margin-bottom: 6px; font-weight: 600; }
+.kw-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.kw-chip {
+  background: var(--primary-light);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: .75rem;
+  cursor: pointer;
+  transition: background .15s;
+}
+.kw-chip:hover { background: #e0e7ff; }
+
+.search-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+.search-bar input {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: .82rem;
+  outline: none;
+  font-family: inherit;
+  color: var(--text);
+}
+.search-bar input:focus { border-color: var(--primary); }
+.btn-search {
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  font-size: .78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-search:disabled { background: var(--text-3); }
+
+/* Search result card */
+.search-result {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 8px;
+  font-size: .8rem;
+}
+.sr-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.sr-check {
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--border);
+  border-radius: 3px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .15s;
+  font-size: .6rem;
+}
+.sr-check.checked { background: var(--primary); border-color: var(--primary); color: #fff; }
+.sr-title { font-weight: 600; color: var(--text); line-height: 1.4; }
+.sr-snippet { padding: 0 10px 6px 31px; color: var(--text-2); line-height: 1.5; }
+.sr-url {
+  padding: 5px 10px 8px 31px;
+  color: var(--primary);
+  font-size: .72rem;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sr-url:hover { text-decoration: underline; }
+.inject-bar { padding: 8px 10px; background: #fafafa; border-top: 1px solid var(--border); display: flex; gap: 6px; }
+.btn-inject {
+  flex: 1;
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  font-size: .76rem;
+  cursor: pointer;
+  text-align: center;
+}
+.btn-inject:disabled { background: var(--text-3); cursor: default; }
+.btn-inject.done { background: var(--green); cursor: default; }
+
+/* ── Middle ── */
+.panel-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg);
+}
+
+/* Input section */
+#input-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  gap: 14px;
+}
+.input-card {
+  width: 100%;
+  max-width: 640px;
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: var(--shadow);
+}
+.input-card h2 { font-size: 1.1rem; color: var(--primary); margin-bottom: 6px; }
+.input-card p { font-size: .85rem; color: var(--text-2); margin-bottom: 18px; line-height: 1.6; }
+.file-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.file-row input {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: .88rem;
+  font-family: inherit;
+  outline: none;
+  color: var(--text);
+}
+.file-row input:focus { border-color: var(--primary); }
+textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: .88rem;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 160px;
+  line-height: 1.6;
+  outline: none;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+textarea:focus { border-color: var(--primary); }
+
+/* Chat section */
+#chat-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.msg {
+  max-width: 80%;
+  line-height: 1.6;
+  font-size: .9rem;
+  word-break: break-word;
+  animation: fadeUp .2s ease;
+}
+@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+.msg-user {
+  align-self: flex-end;
+  background: var(--primary);
+  position: relative;
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 14px 14px 3px 14px;
+  box-shadow: var(--shadow-sm);
+}
+.msg-ai {
+  align-self: flex-start;
+  background: var(--surface);
+  color: var(--text);
+  padding: 12px 16px;
+  border-radius: 14px 14px 14px 3px;
+  box-shadow: var(--shadow);
+  position: relative;
+}
+/* 改写按钮 */
+.msg-rewrite-btn {
+  display: none;
+  position: absolute;
+  bottom: -22px;
+  right: 0;
+  background: rgba(80,70,229,.12);
+  color: var(--primary);
+  border: none;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: .68rem;
+  cursor: pointer;
+  white-space: nowrap;
+  z-index: 10;
+}
+.msg-user:hover .msg-rewrite-btn { display: block; }
+
+/* 打字等待动画 */
+.typing-dot { animation: blink 1.2s infinite; font-size:.6rem; color:var(--text-3); margin:0 1px; }
+.typing-dot:nth-child(2) { animation-delay:.2s; }
+.typing-dot:nth-child(3) { animation-delay:.4s; }
+@keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+
+/* ── Reflection action bar & list ── */
+.refl-action-bar { display:flex; gap:8px; margin-bottom:10px; }
+.refl-action-bar .btn { flex:1; font-size:.8rem; padding:6px 10px; }
+.refl-preview-btn { background:var(--primary)!important; color:#fff!important; }
+.refl-hint { background:var(--bg-2); border-radius:6px; padding:10px 12px; font-size:.8rem; color:var(--text-2); margin-bottom:8px; }
+.refl-pre { font-size:.75rem; color:var(--text-2); white-space:pre-wrap; line-height:1.6; background:var(--bg-2); border-radius:6px; padding:10px; overflow:auto; max-height:240px; }
+.refl-body { font-size:.85rem; line-height:1.8; }
+
+.panel-sub-header { font-size:.75rem; font-weight:600; color:var(--text-3); text-transform:uppercase; letter-spacing:.06em; padding:10px 0 6px; border-top:1px solid var(--border); margin-top:4px; }
+#refl-history-wrap { padding:0 2px; }
+.refl-list-item { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 10px; border-radius:8px; margin-bottom:4px; background:var(--bg); border:1px solid var(--border); transition:background .15s; }
+.refl-list-item:hover { background:var(--primary-light); }
+.refl-list-label { font-size:.82rem; font-weight:600; color:var(--text); flex:1; }
+.refl-list-time { font-size:.72rem; color:var(--text-3); }
+.refl-list-actions { display:flex; gap:4px; }
+.refl-list-actions button { padding:3px 10px; font-size:.75rem; border:1px solid var(--border); border-radius:5px; background:var(--surface); color:var(--text-2); cursor:pointer; }
+.refl-list-actions button:hover { background:var(--primary); color:#fff; border-color:var(--primary); }
+
+/* ── */
+.msg-ai h1 { font-size: 1.05rem; font-weight: 700; color: var(--primary); margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 2px solid var(--primary-border); }
+.msg-ai h2 { font-size: .97rem; font-weight: 700; color: var(--primary); margin: 14px 0 6px; padding-left: 9px; border-left: 3px solid var(--primary); }
+.msg-ai h3 { font-size: .9rem; font-weight: 600; color: #374151; margin: 10px 0 4px; }
+.msg-ai h1:first-child, .msg-ai h2:first-child, .msg-ai h3:first-child { margin-top: 4px; }
+.msg-ai ul { padding-left: 0; margin: 8px 0; list-style: none; }
+.msg-ai ul li { position: relative; padding-left: 16px; margin-bottom: 5px; line-height: 1.6; }
+.msg-ai ul li::before { content: "•"; position: absolute; left: 0; color: var(--primary); font-weight: 700; }
+.msg-ai ol { padding-left: 20px; margin: 8px 0; }
+.msg-ai ol li { margin-bottom: 5px; line-height: 1.6; }
+.msg-ai p { margin: 6px 0; line-height: 1.7; }
+.msg-ai strong { color: var(--primary); font-weight: 700; }
+.msg-ai em { color: #6b7280; font-style: italic; }
+.msg-ai code { background: #f3f4f6; padding: 1px 6px; border-radius: 4px; font-family: "SF Mono", "Fira Code", monospace; font-size: .82em; color: #d63384; border: 1px solid #e5e7eb; }
+.msg-ai blockquote { border-left: 3px solid var(--primary); background: var(--primary-light); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 10px 0; color: var(--text-2); font-style: italic; }
+.msg-ai hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+
+.msg-system {
+  align-self: center;
+  background: #fef9c3;
+  color: #854d0e;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: .78rem;
+  max-width: 90%;
+  text-align: center;
+}
+
+/* Quick replies */
+#quick-replies {
+  padding: 0 16px 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.qr-chip {
+  background: var(--surface);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+  padding: 5px 13px;
+  border-radius: 20px;
+  font-size: .78rem;
+  cursor: pointer;
+  transition: background .15s;
+  box-shadow: var(--shadow-sm);
+}
+.qr-chip:hover { background: var(--primary-light); }
+
+/* Chat controls */
+.chat-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+.mode-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mode-btn {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  padding: 5px 4px;
+  border-radius: 20px;
+  font-size: .78rem;
+  cursor: pointer;
+  text-align: center;
+  transition: all .15s;
+}
+.mode-btn.active { color: #fff; border-color: transparent; }
+.mode-btn[data-mode="explain"].active { background: var(--primary); }
+.mode-btn[data-mode="probe"].active   { background: var(--green); }
+.mode-btn[data-mode="debate"].active  { background: var(--red); }
+
+.mode-hint { font-size: .74rem; color: var(--text-3); margin-bottom: 8px; min-height: 1em; }
+
+.input-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.input-row input {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 13px;
+  font-size: .9rem;
+  font-family: inherit;
+  outline: none;
+  color: var(--text);
+  background: var(--bg);
+}
+.input-row input:focus { border-color: var(--primary); background: var(--surface); }
+
+.action-row { display: flex; gap: 6px; }
+
+/* Buttons */
+button { font-family: inherit; cursor: pointer; }
+.btn {
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: .85rem;
+  transition: filter .15s;
+}
+.btn:hover { filter: brightness(1.1); }
+.btn:active { filter: brightness(.9); }
+.btn:disabled { background: var(--text-3); cursor: not-allowed; filter: none; }
+
+.btn-ghost {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: .82rem;
+  transition: all .15s;
+}
+.btn-ghost:hover { border-color: var(--primary); color: var(--primary); }
+.btn-ghost:disabled { opacity: .4; cursor: not-allowed; }
+
+.btn-icon {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 1rem;
+  line-height: 1;
+  transition: all .15s;
+}
+.btn-icon:hover { border-color: var(--primary); color: var(--primary); }
+.btn-icon.recording { background: #fee2e2; border-color: #fca5a5; color: var(--red); }
+.btn-icon:disabled { opacity: .35; cursor: not-allowed; }
+
+.spinner-line {
+  text-align: center;
+  color: var(--text-2);
+  padding: 8px;
+  font-size: .8rem;
+}
+.spinner-line::before {
+  content: "";
+  display: inline-block;
+  width: 13px; height: 13px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.hidden { display: none !important; }
+
+/* ── Right panel ── */
+.panel-right {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+/* Format bar */
+.fmt-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.fmt-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+  padding: 7px 4px;
+  font-size: .75rem;
+  cursor: pointer;
+  text-align: center;
+  transition: all .15s;
+}
+.fmt-btn.active {
+  background: var(--primary-light);
+  border-color: var(--primary-border);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.right-actions { padding: 10px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; }
+.btn-gen {
+  width: 100%;
+  background: var(--green);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 9px;
+  font-size: .88rem;
+  cursor: pointer;
+  transition: filter .15s;
+}
+.btn-gen:hover { filter: brightness(1.08); }
+.btn-gen:disabled { background: var(--text-3); cursor: not-allowed; }
+
+#reflection-output {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+}
+.reflection-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 10px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 20px;
+}
+.reflection-empty .icon { font-size: 2.2rem; }
+.reflection-empty p { font-size: .82rem; line-height: 1.6; }
+
+#reflection-content { font-size: .82rem; line-height: 1.75; color: var(--text); }
+#reflection-content h1 { font-size: 1rem; margin-bottom: 10px; }
+#reflection-content h2, #reflection-content h3 { font-size: .88rem; color: var(--primary); margin: 12px 0 5px; }
+#reflection-content ul, #reflection-content ol { padding-left: 16px; margin: 6px 0; }
+#reflection-content li { margin-bottom: 3px; }
+#reflection-content table { width: 100%; border-collapse: collapse; font-size: .78rem; margin: 8px 0; }
+#reflection-content th, #reflection-content td { border: 1px solid var(--border); padding: 5px 8px; }
+#reflection-content th { background: #fafafa; }
+.filepath-info { font-size: .72rem; color: var(--text-3); margin-top: 12px; }
+
+/* ── Undo modal ── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn .15s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } }
+.modal {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 20px 24px;
+  width: 320px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.15);
+}
+.modal h3 { font-size: .95rem; margin-bottom: 6px; }
+.modal p { font-size: .82rem; color: var(--text-2); margin-bottom: 16px; line-height: 1.5; }
+.modal-btns { display: flex; flex-direction: column; gap: 8px; }
+.modal-btns button { border-radius: 8px; padding: 10px; font-size: .85rem; border: none; cursor: pointer; }
+.btn-undo-q { background: var(--primary-light); color: var(--primary); border: 1px solid var(--primary-border) !important; }
+.btn-undo-all { background: #fff0f0; color: var(--red); border: 1px solid #fca5a5 !important; }
+.btn-cancel-modal { background: var(--bg); color: var(--text-2); border: 1px solid var(--border) !important; }
+
+/* ── History modal ── */
+.hist-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.hist-panel {
+  background: var(--surface);
+  border-radius: 14px;
+  width: 480px;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 30px rgba(0,0,0,.15);
+  overflow: hidden;
+}
+.hist-header {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  gap: 10px;
+}
+.hist-header h3 { flex: 1; font-size: .95rem; }
+.hist-body { flex: 1; overflow-y: auto; padding: 8px; }
+.hist-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background .12s;
+}
+.hist-item:hover { background: var(--bg); }
+.hist-cat {
+  font-size: .7rem;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--primary-light);
+  color: var(--primary);
+  white-space: nowrap;
+}
+.hist-info { flex: 1; }
+.hist-title { font-size: .88rem; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.hist-meta { font-size: .74rem; color: var(--text-3); }
+
+/* ── Mobile ── */
+.mobile-tabs { display: none; }
+@media (max-width: 900px) {
+  .mobile-tabs {
+    display: flex;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .mtab {
+    flex: 1;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-2);
+    padding: 10px 4px;
+    font-size: .8rem;
+    cursor: pointer;
+  }
+  .mtab.active { color: var(--primary); border-bottom-color: var(--primary); }
+  .panel-left, .panel-right { display: none; }
+  .panel-left.m-show, .panel-right.m-show, .panel-mid.m-show { display: flex; }
+  .panel-left { width: 100%; border-right: none; }
+  .panel-right { width: 100%; border-left: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-logo">🎙 播客思考伙伴</div>
+  <div class="header-spacer"></div>
+  <div class="header-status" id="header-status">加载文字稿开始讨论</div>
+  <button class="header-btn" onclick="newDiscussion()">✚ 新建</button>
+  <button class="header-btn" id="hist-btn" onclick="openHistory()">🕐 历史</button>
+  <button class="header-btn" id="save-btn" onclick="saveConversation()" disabled>💾 保存</button>
+</header>
+
+<div class="mobile-tabs" id="mobile-tabs">
+  <button class="mtab" data-p="left">📄 内容</button>
+  <button class="mtab active" data-p="mid">💬 对话</button>
+  <button class="mtab" data-p="right">✍️ 听后感</button>
+</div>
+
+<div class="app-layout">
+
+  <!-- LEFT -->
+  <aside class="panel-left m-show" id="panel-left">
+    <div class="panel-header">播客内容</div>
+    <div class="left-tabs" style="font-size:.72rem;">
+      <button class="ltab active" data-ltab="content">分析结果</button>
+      <button class="ltab" data-ltab="extend">网页搜索</button>
+      <button class="ltab" data-ltab="injected">已注入<span id="injected-badge" style="color:var(--primary);"></span></button>
+    </div>
+    <div class="left-body" id="ltab-content">
+      <div class="preprocess-box">
+        <div id="preprocess-result">
+          <div class="empty-hint">分析播客后，<br>这里会显示核心议题<br>和主播的关键判断</div>
+        </div>
+      </div>
+    </div>
+    <div class="left-body hidden" id="ltab-extend">
+      <div class="extend-box">
+        <div class="kw-section" id="kw-section" style="display:none;">
+          <div class="kw-title">🏷 从播客提取的关键词</div>
+          <div class="kw-chips" id="kw-chips"></div>
+        </div>
+        <div id="suggested-searches" style="display:none;margin-bottom:12px;"></div>
+        <div class="search-bar">
+          <input type="text" id="search-input" placeholder="搜索相关背景...">
+          <button class="btn-search" id="search-btn">搜索</button>
+        </div>
+        <div id="search-results"></div>
+        <div style="padding:8px 0 4px;">
+          <button class="btn" id="batch-inject-btn" disabled style="width:100%;font-size:.8rem;padding:8px;opacity:.5;">勾选条目后注入对话</button>
+        </div>
+      </div>
+    </div>
+    <div class="left-body hidden" id="ltab-injected">
+      <div style="padding:10px 12px;">
+        <div style="font-size:.72rem;color:var(--text-2);font-weight:600;margin-bottom:8px;">📎 当前对话的注入上下文</div>
+        <div id="injected-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MIDDLE -->
+  <main class="panel-mid m-show" id="panel-mid">
+    <!-- Input state -->
+    <div id="input-section">
+      <div class="input-card">
+        <h2>开始你的播客讨论 🎙</h2>
+        <p>粘贴文字稿，或直接粘贴播客链接自动抓取内容。</p>
+
+        <!-- 方式切换 -->
+        <div style="display:flex;gap:6px;margin-bottom:14px;">
+          <button class="btn-ghost" data-input="url" style="flex:1;font-size:.8rem;">🔗 播客链接导入</button>
+          <button class="btn-ghost active" data-input="text" style="flex:1;font-size:.8rem;border-color:var(--primary);color:var(--primary);">📝 粘贴文字稿</button>
+        </div>
+
+        <!-- URL 面板 -->
+        <div id="url-panel" class="hidden">
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <input type="text" id="url-input" placeholder="https://www.xiaoyuzhoufm.com/episode/..." style="flex:1;border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:.85rem;font-family:inherit;outline:none;color:var(--text);">
+            <button class="btn" id="url-import-btn" style="white-space:nowrap;">导入</button>
+          </div>
+          <div id="url-status" style="font-size:.76rem;color:var(--text-2);min-height:1.2em;margin-bottom:8px;"></div>
+          <p style="font-size:.76rem;color:var(--text-3);line-height:1.5;">支持小宇宙、喜马拉雅、公众号文章等有文字内容的页面。导入后可在「粘贴文字稿」里核查。</p>
+        </div>
+
+        <!-- 文字稿面板 -->
+        <div id="text-panel">
+          <div class="file-row">
+            <input type="text" id="filepath" placeholder="本地文件路径（可选）">
+            <button class="btn-ghost" id="load-file-btn">加载文件</button>
+          </div>
+          <textarea id="transcript" placeholder="直接粘贴播客文字稿..."></textarea>
+        </div>
+
+        <button class="btn" id="analyze-btn" style="width:100%;margin-top:6px;">🔍 开始分析</button>
+        <div id="analyze-spinner" class="spinner-line hidden">正在分析播客内容...</div>
+      </div>
+    </div>
+
+    <!-- Chat state -->
+    <div id="chat-section" class="hidden">
+      <div id="chat-messages"></div>
+      <div id="quick-replies" class="hidden"></div>
+      <div id="chat-spinner" class="spinner-line hidden">思考中...</div>
+
+      <div class="chat-footer">
+        <div class="mode-bar">
+          <button class="mode-btn" data-mode="explain">💡 解释</button>
+          <button class="mode-btn" data-mode="probe">🔍 追问</button>
+          <button class="mode-btn" data-mode="debate">⚔️ 辩论</button>
+        </div>
+        <div class="mode-hint" id="mode-hint">选择模式，或直接发送普通消息</div>
+        <div class="input-row">
+          <input type="text" id="chat-input" placeholder="输入你的问题或观点..." autocomplete="off">
+          <button class="btn-icon" id="mic-btn" title="语音输入">🎤</button>
+          <button class="btn" id="send-btn">发送</button>
+        </div>
+        <div class="action-row">
+          <button class="btn-ghost" id="undo-btn" disabled style="flex:1;font-size:.78rem;">↩ 撤回</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- RIGHT -->
+  <aside class="panel-right" id="panel-right">
+    <div class="panel-header">听后感</div>
+    <div class="fmt-grid">
+      <button class="fmt-btn active" data-fmt="normal">📝 普通版</button>
+      <button class="fmt-btn" data-fmt="magazine">📰 电子杂志</button>
+      <button class="fmt-btn" data-fmt="handwritten">🗺️ 手绘思维导图</button>
+      <button class="fmt-btn" data-fmt="diagram">🧠 逻辑图</button>
+    </div>
+    <div class="right-actions">
+      <button class="btn-gen" id="reflection-btn" disabled>✍️ 生成听后感</button>
+    </div>
+    <div id="reflection-output">
+      <div class="reflection-empty" id="refl-empty">
+        <div class="icon">✍️</div>
+        <p>先和 AI 聊聊，<br>再点"生成听后感"<br><br><small style="color:var(--text-3)">普通版 · 电子杂志 · 思维导图 · 逻辑图<br>点击「在线预览」直接看，无需下载</small></p>
+      </div>
+      <div id="reflection-content" class="hidden"></div>
+    </div>
+
+    <!-- 已生成的听后感列表 -->
+    <div id="refl-history-wrap" class="hidden">
+      <div class="panel-sub-header">历史听后感</div>
+      <div id="refl-list"></div>
+    </div>
+  </aside>
+</div>
+
+<!-- 听后感在线预览 Modal -->
+<div id="refl-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);align-items:center;justify-content:center;">
+  <div style="position:relative;width:92vw;height:90vh;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.4);">
+    <button onclick="document.getElementById('refl-modal').style.display='none';document.getElementById('refl-iframe').src=''"
+      style="position:absolute;top:12px;right:16px;z-index:10;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:14px;cursor:pointer;">✕ 关闭</button>
+    <iframe id="refl-iframe" src="" style="width:100%;height:100%;border:none;"></iframe>
+  </div>
+</div>
+
+<!-- Undo modal -->
+<!-- undo-modal removed: undo button now directly removes last Q+A pair -->
+
+<!-- History modal -->
+<div class="hist-modal hidden" id="hist-modal">
+  <div class="hist-panel">
+    <div class="hist-header">
+      <h3>📂 历史对话</h3>
+      <button class="btn-ghost" style="padding:5px 10px;font-size:.78rem;" onclick="closeHistory()">关闭</button>
+    </div>
+    <div class="hist-body" id="hist-body">
+      <div style="text-align:center;color:var(--text-3);padding:30px;font-size:.85rem;">加载中...</div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
