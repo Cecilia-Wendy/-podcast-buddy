@@ -809,10 +809,17 @@ button { font-family: inherit; cursor: pointer; }
         <div id="url-panel" class="hidden">
           <div style="display:flex;gap:6px;margin-bottom:6px;">
             <input type="text" id="url-input" placeholder="https://www.xiaoyuzhoufm.com/episode/..." style="flex:1;border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:.85rem;font-family:inherit;outline:none;color:var(--text);">
-            <button class="btn" id="url-import-btn" style="white-space:nowrap;">导入</button>
+            <button class="btn btn-ghost" id="url-import-btn" style="white-space:nowrap;" title="快速抓取页面描述">导入描述</button>
+            <button class="btn" id="url-transcribe-btn" style="white-space:nowrap;" title="用 Whisper 完整转写音频（需几分钟）">🎙️ 完整转写</button>
           </div>
-          <div id="url-status" style="font-size:.76rem;color:var(--text-2);min-height:1.2em;margin-bottom:8px;"></div>
-          <p style="font-size:.76rem;color:var(--text-3);line-height:1.5;">支持小宇宙、喜马拉雅、公众号文章等有文字内容的页面。导入后可在「粘贴文字稿」里核查。</p>
+          <div id="url-status" style="font-size:.76rem;color:var(--text-2);min-height:1.2em;margin-bottom:4px;"></div>
+          <div id="transcribe-progress" class="hidden" style="margin-bottom:6px;">
+            <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:4px;">
+              <div id="transcribe-bar" style="height:100%;width:0%;background:var(--primary);border-radius:2px;transition:width .4s;"></div>
+            </div>
+            <div id="transcribe-msg" style="font-size:.76rem;color:var(--primary);"></div>
+          </div>
+          <p style="font-size:.76rem;color:var(--text-3);line-height:1.5;">「导入描述」秒级完成；「完整转写」用本地 Whisper 转写音频，支持小宇宙/B站，需提前 <code>pip install yt-dlp faster-whisper</code>。</p>
         </div>
 
         <!-- 文字稿面板 -->

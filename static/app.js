@@ -208,6 +208,77 @@ $("#url-import-btn").addEventListener("click", function() {
   });
 });
 
+// ── 完整转写（yt-dlp + Whisper）────────────────────────────
+var _transcribeEvt = null;
+
+$("#url-transcribe-btn").addEventListener("click", function() {
+  var url = $("#url-input").value.trim();
+  if (!url) { alert("请输入播客链接"); return; }
+  if (!/^https?:\/\//.test(url)) url = "https://" + url;
+
+  var btn = $("#url-transcribe-btn");
+  var importBtn = $("#url-import-btn");
+  btn.disabled = true; importBtn.disabled = true;
+  btn.textContent = "转写中...";
+  show($("#transcribe-progress"));
+  $("#transcribe-bar").style.width = "5%";
+  $("#transcribe-msg").textContent = "正在启动...";
+  $("#url-status").textContent = "";
+
+  // 关闭旧连接
+  if (_transcribeEvt) { _transcribeEvt.close(); _transcribeEvt = null; }
+
+  apiCall("/api/transcribe", {url: url}).then(function(d) {
+    var taskId = d.task_id;
+    var barWidth = 10;
+    _transcribeEvt = new EventSource("/api/transcribe/status/" + taskId);
+
+    _transcribeEvt.onmessage = function(e) {
+      var task = JSON.parse(e.data);
+      $("#transcribe-msg").textContent = task.progress || "";
+
+      if (task.status === "transcribing") {
+        barWidth = Math.min(barWidth + 2, 90);
+        $("#transcribe-bar").style.width = barWidth + "%";
+      }
+
+      if (task.status === "done") {
+        _transcribeEvt.close();
+        $("#transcribe-bar").style.width = "100%";
+        $("#transcribe-msg").textContent = "✅ 转写完成：" + (task.title || "");
+        $("#transcript").value = task.transcript || "";
+        document.querySelector('[data-input="text"]').click();
+        btn.disabled = false; importBtn.disabled = false;
+        btn.textContent = "🎙️ 完整转写";
+        hide($("#transcribe-progress"));
+        $("#url-status").textContent = "✅ 已转写：" + (task.title || url);
+      }
+
+      if (task.status === "error") {
+        _transcribeEvt.close();
+        hide($("#transcribe-progress"));
+        $("#url-status").textContent = "❌ 转写失败：" + (task.error || "未知错误");
+        btn.disabled = false; importBtn.disabled = false;
+        btn.textContent = "🎙️ 完整转写";
+      }
+    };
+
+    _transcribeEvt.onerror = function() {
+      _transcribeEvt.close();
+      hide($("#transcribe-progress"));
+      $("#url-status").textContent = "❌ 连接中断，请重试";
+      btn.disabled = false; importBtn.disabled = false;
+      btn.textContent = "🎙️ 完整转写";
+    };
+
+  }).catch(function(e) {
+    hide($("#transcribe-progress"));
+    $("#url-status").textContent = "❌ " + e.message;
+    btn.disabled = false; importBtn.disabled = false;
+    btn.textContent = "🎙️ 完整转写";
+  });
+});
+
 // ── 输入方式切换 (URL / 文字稿) ───────────────────────────
 document.querySelectorAll("[data-input]").forEach(function(btn) {
   btn.addEventListener("click", function() {

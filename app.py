@@ -1,7 +1,9 @@
 """播客思考伙伴 —— Web 服务器"""
 
 import json
+import os
 import re
+import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -46,6 +48,82 @@ try:
     FETCH_AVAILABLE = True
 except ImportError:
     FETCH_AVAILABLE = False
+
+try:
+    import yt_dlp
+    YTDLP_AVAILABLE = True
+except ImportError:
+    YTDLP_AVAILABLE = False
+
+try:
+    from faster_whisper import WhisperModel
+    WHISPER_AVAILABLE = True
+except ImportError:
+    WHISPER_AVAILABLE = False
+
+_whisper_model = None
+_whisper_model_lock = threading.Lock()
+
+def _get_whisper_model():
+    global _whisper_model
+    with _whisper_model_lock:
+        if _whisper_model is None:
+            size = os.getenv("WHISPER_MODEL_SIZE", "small")
+            _whisper_model = WhisperModel(size, device="cpu", compute_type="int8")
+        return _whisper_model
+
+# task_id → {status, progress, transcript, title, error}
+_transcribe_tasks = {}
+
+
+def _transcribe_worker(task_id, url):
+    task = _transcribe_tasks[task_id]
+    try:
+        # 第一步：yt-dlp 提取音频直链
+        task["progress"] = "正在解析音频链接..."
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "format": "bestaudio/best",
+            "noplaylist": True,
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+            audio_url = info.get("url", "")
+            title = info.get("title", "未知标题")
+            duration = info.get("duration", 0)
+
+        if not audio_url:
+            raise ValueError("无法提取音频链接，请检查 URL 是否有效")
+
+        task["title"] = title
+        mins = int(duration // 60) if duration else "?"
+        task["progress"] = f"开始转写《{title}》（约 {mins} 分钟音频，请耐心等待）"
+        task["status"] = "transcribing"
+
+        # 第二步：faster-whisper 转写
+        model = _get_whisper_model()
+        segments, _ = model.transcribe(
+            audio_url,
+            language="zh",
+            beam_size=5,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 500},
+        )
+
+        parts = []
+        for seg in segments:
+            parts.append(seg.text.strip())
+            elapsed = int(seg.end)
+            task["progress"] = f"转写中... 已处理 {elapsed}s / {duration or '?'}s"
+
+        task["transcript"] = "\n".join(parts)
+        task["status"] = "done"
+        task["progress"] = "转写完成！"
+
+    except Exception as e:
+        task["status"] = "error"
+        task["error"] = str(e)[:400]
 
 
 # ── Session persistence ─────────────────────────────────────────────
@@ -199,6 +277,59 @@ def _fetch_generic_url(url):
 
     except Exception as e:
         return jsonify({"error": f"抓取失败: {str(e)[:200]}"}), 500
+
+
+# ── Whisper 转写 ─────────────────────────────────────────────────────
+
+@app.route("/api/transcribe", methods=["POST"])
+def api_transcribe():
+    """启动后台转写任务，返回 task_id"""
+    if not YTDLP_AVAILABLE or not WHISPER_AVAILABLE:
+        missing = []
+        if not YTDLP_AVAILABLE: missing.append("yt-dlp")
+        if not WHISPER_AVAILABLE: missing.append("faster-whisper")
+        return jsonify({"error": f"请先安装依赖：pip install {' '.join(missing)}"}), 503
+
+    data = request.json or {}
+    url = data.get("url", "").strip()
+    if not url:
+        return jsonify({"error": "请提供 URL"}), 400
+
+    task_id = uuid.uuid4().hex
+    _transcribe_tasks[task_id] = {
+        "status": "pending",
+        "progress": "准备中...",
+        "transcript": None,
+        "title": None,
+        "error": None,
+    }
+    threading.Thread(target=_transcribe_worker, args=(task_id, url), daemon=True).start()
+    return jsonify({"task_id": task_id})
+
+
+@app.route("/api/transcribe/status/<task_id>")
+def api_transcribe_status(task_id):
+    """SSE 推送转写进度，完成后推送一次 done"""
+    import time
+    if not re.match(r'^[a-f0-9]{32}$', task_id):
+        return jsonify({"error": "invalid task_id"}), 400
+
+    def generate():
+        while True:
+            task = _transcribe_tasks.get(task_id)
+            if not task:
+                yield f"data: {json.dumps({'status':'error','error':'任务不存在'})}\n\n"
+                break
+            yield f"data: {json.dumps(task, ensure_ascii=False)}\n\n"
+            if task["status"] in ("done", "error"):
+                break
+            time.sleep(1)
+
+    return Response(
+        stream_with_context(generate()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # ── Analyze ──────────────────────────────────────────────────────────
