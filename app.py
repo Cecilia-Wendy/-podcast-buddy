@@ -76,54 +76,178 @@ def _get_whisper_model():
 _transcribe_tasks = {}
 
 
-def _transcribe_worker(task_id, url):
-    task = _transcribe_tasks[task_id]
+def _try_subtitles(url, tmpdir):
+    """尝试用 yt-dlp 下载字幕（YouTube 等有自动字幕的平台），返回 (text, title) 或 (None, None)"""
     try:
-        # 第一步：yt-dlp 提取音频直链
-        task["progress"] = "正在解析音频链接..."
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "writeautomaticsub": True,
+            "writesubtitles": True,
+            "subtitleslangs": ["zh-Hans", "zh", "zh-CN", "en"],
+            "subtitlesformat": "vtt",
+            "outtmpl": os.path.join(tmpdir, "sub.%(ext)s"),
+            "noplaylist": True,
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            title = info.get("title", "未知标题")
+
+        # 找到下载的字幕文件
+        sub_files = [f for f in os.listdir(tmpdir) if f.endswith(".vtt")]
+        if not sub_files:
+            return None, None
+
+        # 解析 VTT 字幕为纯文本
+        vtt_path = os.path.join(tmpdir, sub_files[0])
+        lines = []
+        seen = set()
+        with open(vtt_path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("WEBVTT") or "-->" in line or line.isdigit():
+                    continue
+                # 去掉 HTML 标签和时间戳标注
+                import re as _re
+                line = _re.sub(r"<[^>]+>", "", line)
+                line = _re.sub(r"&\w+;", "", line)
+                if line and line not in seen:
+                    seen.add(line)
+                    lines.append(line)
+        text = "\n".join(lines)
+        return (text, title) if len(text) > 100 else (None, None)
+    except Exception:
+        return None, None
+
+
+def _transcribe_worker(task_id, url):
+    import tempfile, shutil
+    task = _transcribe_tasks[task_id]
+    tmpdir = None
+    try:
+        groq_key = os.getenv("GROQ_API_KEY", "")
+        use_groq = bool(groq_key)
+
+        if not use_groq and not WHISPER_AVAILABLE:
+            raise ValueError("请在 .env 中设置 GROQ_API_KEY，或安装 faster-whisper")
+
+        task["progress"] = "正在获取内容..."
+        task["status"] = "downloading"
+        tmpdir = tempfile.mkdtemp()
+
+        # 先尝试下载字幕（YouTube 等平台，免费、秒完成）
+        sub_text, sub_title = _try_subtitles(url, tmpdir)
+        if sub_text:
+            task["transcript"] = sub_text
+            task["title"] = sub_title
+            task["status"] = "done"
+            task["progress"] = f"✅ 已提取字幕：{sub_title}"
+            return
+
+        # 没有字幕，走音频转写流程
+        task["progress"] = "无字幕，正在下载音频..."
         ydl_opts = {
             "quiet": True,
             "no_warnings": True,
             "format": "bestaudio/best",
+            "outtmpl": os.path.join(tmpdir, "audio.%(ext)s"),
             "noplaylist": True,
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-            audio_url = info.get("url", "")
+            info = ydl.extract_info(url, download=True)
             title = info.get("title", "未知标题")
+            ext = info.get("ext", "m4a")
             duration = info.get("duration", 0)
 
-        if not audio_url:
-            raise ValueError("无法提取音频链接，请检查 URL 是否有效")
+        audio_path = os.path.join(tmpdir, f"audio.{ext}")
+        if not os.path.exists(audio_path):
+            # 找 tmpdir 里第一个文件
+            files = os.listdir(tmpdir)
+            if not files:
+                raise ValueError("音频下载失败，请检查链接")
+            audio_path = os.path.join(tmpdir, files[0])
 
+        size_mb = os.path.getsize(audio_path) / (1024 * 1024)
         task["title"] = title
         mins = int(duration // 60) if duration else "?"
-        task["progress"] = f"开始转写《{title}》（约 {mins} 分钟音频，请耐心等待）"
+        task["progress"] = f"音频已下载（{size_mb:.0f}MB），开始转写《{title}》..."
         task["status"] = "transcribing"
 
-        # 第二步：faster-whisper 转写
-        model = _get_whisper_model()
-        segments, _ = model.transcribe(
-            audio_url,
-            language="zh",
-            beam_size=5,
-            vad_filter=True,
-            vad_parameters={"min_silence_duration_ms": 500},
-        )
+        if use_groq:
+            # 第二步（Groq）：若文件过大，分段转写
+            from groq import Groq as _Groq
+            groq_client = _Groq(api_key=groq_key)
 
-        parts = []
-        for seg in segments:
-            parts.append(seg.text.strip())
-            elapsed = int(seg.end)
-            task["progress"] = f"转写中... 已处理 {elapsed}s / {duration or '?'}s"
+            CHUNK_MB = 20
+            CHUNK_SIZE = CHUNK_MB * 1024 * 1024
 
-        task["transcript"] = "\n".join(parts)
+            def _transcribe_file(path, label):
+                with open(path, "rb") as f:
+                    r = groq_client.audio.transcriptions.create(
+                        file=(os.path.basename(path), f),
+                        model="whisper-large-v3-turbo",
+                        language="zh",
+                        response_format="text",
+                    )
+                return r if isinstance(r, str) else r.text
+
+            if size_mb <= 25:
+                task["progress"] = f"上传至 Groq 转写中（约 {mins} 分钟音频）..."
+                result = _transcribe_file(audio_path, "audio")
+            else:
+                # 分块：用 ffmpeg 切片（需要 ffmpeg），否则按时间段重新下载
+                import shutil as _shutil
+                has_ffmpeg = _shutil.which("ffmpeg") is not None
+                if not has_ffmpeg:
+                    raise ValueError(
+                        f"音频 {size_mb:.0f}MB 超过 Groq 25MB 限制，需要 ffmpeg 来分段。"
+                        f"请运行：brew install ffmpeg，然后重试。"
+                    )
+                # ffmpeg 切割成 20MB 以内的片段（按时间）
+                seg_secs = int((CHUNK_SIZE / os.path.getsize(audio_path)) * (duration or 3600))
+                seg_secs = max(60, seg_secs - 30)  # 留余量
+                import subprocess
+                seg_pattern = os.path.join(tmpdir, "seg%03d.mp3")
+                subprocess.run([
+                    "ffmpeg", "-i", audio_path,
+                    "-f", "segment", "-segment_time", str(seg_secs),
+                    "-ac", "1", "-ar", "16000", "-b:a", "32k",
+                    "-reset_timestamps", "1", seg_pattern,
+                    "-loglevel", "error"
+                ], check=True)
+                segs = sorted(f for f in os.listdir(tmpdir) if f.startswith("seg"))
+                texts = []
+                for i, seg in enumerate(segs):
+                    task["progress"] = f"分段转写 {i+1}/{len(segs)}..."
+                    texts.append(_transcribe_file(os.path.join(tmpdir, seg), seg))
+                result = "\n".join(texts)
+            transcript = result if isinstance(result, str) else result.text
+        else:
+            # 第二步（本地）：faster-whisper 转写
+            model = _get_whisper_model()
+            segments, _ = model.transcribe(
+                audio_path,
+                language="zh",
+                beam_size=5,
+                vad_filter=True,
+            )
+            parts = []
+            for seg in segments:
+                parts.append(seg.text.strip())
+                task["progress"] = f"转写中... {int(seg.end)}s / {duration or '?'}s"
+            transcript = "\n".join(parts)
+
+        task["transcript"] = transcript
         task["status"] = "done"
         task["progress"] = "转写完成！"
 
     except Exception as e:
         task["status"] = "error"
         task["error"] = str(e)[:400]
+    finally:
+        if tmpdir and os.path.exists(tmpdir):
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 # ── Session persistence ─────────────────────────────────────────────
@@ -284,11 +408,11 @@ def _fetch_generic_url(url):
 @app.route("/api/transcribe", methods=["POST"])
 def api_transcribe():
     """启动后台转写任务，返回 task_id"""
-    if not YTDLP_AVAILABLE or not WHISPER_AVAILABLE:
-        missing = []
-        if not YTDLP_AVAILABLE: missing.append("yt-dlp")
-        if not WHISPER_AVAILABLE: missing.append("faster-whisper")
-        return jsonify({"error": f"请先安装依赖：pip install {' '.join(missing)}"}), 503
+    has_groq = bool(os.getenv("GROQ_API_KEY", ""))
+    if not YTDLP_AVAILABLE:
+        return jsonify({"error": "请先安装 yt-dlp：pip install yt-dlp"}), 503
+    if not has_groq and not WHISPER_AVAILABLE:
+        return jsonify({"error": "请在 .env 中设置 GROQ_API_KEY，或安装 faster-whisper"}), 503
 
     data = request.json or {}
     url = data.get("url", "").strip()
